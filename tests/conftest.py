@@ -1,3 +1,10 @@
+from pathlib import Path
+import sys
+
+# Добавляем корневую директорию проекта в Python path
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
 import pytest
 import logging
 from typing import Generator, Dict, Any
