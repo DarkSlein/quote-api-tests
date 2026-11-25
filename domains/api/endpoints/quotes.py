@@ -5,43 +5,32 @@ class QuotesEndpoint(BaseEndpoint):
     """Эндпоинты для работы с цитатами"""
     
     def __init__(self, client):
-        super().__init__(client, endpoint_prefix="/api/quotes")
+        super().__init__(client)
     
     def get_all(self, params: Optional[Dict] = None) -> List[Dict]:
-        """GET /api/quotes - получение всех цитат"""
-        response = self.client.request("GET", self.endpoint_prefix, params=params)
-        return self._handle_response(response, 200)
+        """Получение всех цитат"""
+        return self.client.request("GET", "/api/v1/quotes/", params=params)
     
     def get_by_id(self, quote_id: int) -> Dict:
-        """GET /api/quotes/{id} - получение цитаты по ID"""
-        response = self.client.request("GET", f"{self.endpoint_prefix}/{quote_id}")
-        return self._handle_response(response, 200)
+        """Получение цитаты по ID"""
+        return self.client.request("GET", f"/api/v1/quotes/{quote_id}")
     
     def get_random(self, params: Optional[Dict] = None) -> Dict:
-        """GET /api/quotes/random - получение случайной цитаты"""
-        response = self.client.request("GET", f"{self.endpoint_prefix}/random", params=params)
-        return self._handle_response(response, 200)
+        """Получение случайной цитаты"""
+        return self.client.request("GET", f"/api/v1/quotes/random/", params=params)
     
     def create(self, quote_data: Dict[str, Any]) -> Dict:
-        """POST /api/quotes - создание цитаты"""
-        response = self.client.request("POST", self.endpoint_prefix, json=quote_data)
-        return self._handle_response(response, 201)
-    
-    def update(self, quote_id: int, update_data: Dict[str, Any]) -> Dict:
-        """PATCH /api/quotes/{id} - обновление цитаты"""
-        response = self.client.request("PATCH", f"{self.endpoint_prefix}/{quote_id}", json=update_data)
-        return self._handle_response(response, 200)
+        """Создание цитаты"""
+        return self.client.request("POST", "/api/v1/quotes/", json=quote_data)
     
     def delete(self, quote_id: int) -> Dict:
-        """DELETE /api/quotes/{id} - удаление цитаты"""
-        response = self.client.request("DELETE", f"{self.endpoint_prefix}/{quote_id}")
-        return self._handle_response(response, 200)
+        """Удаление цитаты"""
+        return self.client.request("DELETE", f"/api/v1/quotes/{quote_id}")
     
     def rate(self, quote_id: int, action: str = "increment") -> Dict:
-        """PATCH /api/quotes/{id}/rate - оценка цитаты"""
-        response = self.client.request(
+        """Оценка цитаты"""
+        return self.client.request(
             "PATCH", 
-            f"{self.endpoint_prefix}/{quote_id}/rate", 
+            f"/api/v1/quotes/{quote_id}/rate", 
             json={"action": action}
         )
-        return self._handle_response(response, 200)

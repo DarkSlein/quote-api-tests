@@ -13,7 +13,8 @@ class APIClient:
         self.timeout = timeout or settings.api_timeout
         self.client = httpx.Client(
             base_url=self.base_url.rstrip('/'),
-            timeout=self.timeout
+            timeout=self.timeout,
+            follow_redirects=True,
         )
         logger.info(f"API клиент инициализирован: {self.base_url}")
     

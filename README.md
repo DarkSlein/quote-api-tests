@@ -9,6 +9,9 @@ nano .env
 # Запускаем тесты
 pytest tests/ -v
 
+# Запускаем smoke-тесты
+pytest tests/ -v -m "smoke"
+
 # Запускаем с покрытием
 pytest tests/ --cov=domains --cov-report=html
 

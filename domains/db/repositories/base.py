@@ -10,6 +10,15 @@ class BaseRepository(Generic[T]):
     def __init__(self, table_name: str, model_class):
         self.table_name = table_name
         self.model_class = model_class
+
+    def _get_connection(self):
+        return PostgreSQLClient.get_connection()
+
+    def _return_connection(self, conn):
+        PostgreSQLClient.return_connection(conn)
+
+    def _execute_query(self, conn, query: str, params: tuple = None, fetch: bool = False):
+        return PostgreSQLClient.execute_query(conn, query, params, fetch)
     
     def get_by_id(self, entity_id: int) -> Optional[T]:
         """Получение сущности по ID"""
