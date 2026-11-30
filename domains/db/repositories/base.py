@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from typing import TypeVar, Generic, List, Optional
 from domains.db.client import PostgreSQLClient
 from domains.db.models.base import BaseModel
@@ -19,7 +20,32 @@ class BaseRepository(Generic[T]):
 
     def _execute_query(self, conn, query: str, params: tuple = None, fetch: bool = False):
         return PostgreSQLClient.execute_query(conn, query, params, fetch)
-    
+
+    @contextmanager
+    def _connection(self):
+        """Соединение из пула с гарантированным возвратом и транзакцией.
+
+        - commit при успешном выходе из блока;
+        - rollback при исключении;
+        - return_connection в finally (всегда).
+
+        Использование:
+            with self._connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE ...")
+                    deleted = cur.rowcount
+            return deleted
+        """
+        conn = self._get_connection()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            self._return_connection(conn)
+
     def get_by_id(self, entity_id: int) -> Optional[T]:
         """Получение сущности по ID"""
         conn = PostgreSQLClient.get_connection()

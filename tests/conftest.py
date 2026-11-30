@@ -18,12 +18,31 @@ from domains.api.endpoints.smoke import SmokeEndpoint
 
 # Настройка логирования
 logging.basicConfig(level=getattr(logging, settings.log_level))
+logger = logging.getLogger(__name__)
 
 @dataclass
 class API:
     client: APIClient
     quotes: QuotesEndpoint
     smoke: SmokeEndpoint
+
+class DbCleanupTracker:
+    def __init__(self):
+        self.quote_ids = []
+        self.authors = []
+        self.quote_texts = []
+
+    def quote_id(self, qid: str):
+        if qid:
+            self.quote_ids.append(qid)
+
+    def author(self, name: str):
+        if name:
+            self.authors.append(name)
+
+    def quote_by_text(self, text: str):
+        if text:
+            self.quote_texts.append(text)
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_logging():
@@ -62,15 +81,33 @@ def sample_quote_data(db_repository) -> Generator[Dict[str, Any], None, None]:
         "category": "тестирование",
         "era": "Современность",
         "source": "Тестовый фреймворк",
-        "language": "ru",
-        "rating": 5,
+        "language": "ru"
     }
-    yield data
-    db_repository.delete_quotes_and_author_by_name(data["author"])
+    return data
 
-@pytest.fixture(scope="session", autouse=True)
-def cleanup_pools():
-    """Очистка пулов соединений после всех тестов"""
-    yield
-    from domains.db.client import PostgreSQLClient
-    PostgreSQLClient.close_all_connections()
+@pytest.fixture
+def db_cleanup(db_repository):
+    """Единый трекер для очистки тестовых данных напрямую через БД."""
+    tracker = DbCleanupTracker()
+    yield tracker
+
+    # 1. Сначала удаляем конкретные цитаты по ID
+    for qid in reversed(tracker.quote_ids):
+        try:
+            db_repository.delete_quote_by_id(qid)
+        except Exception:
+            logger.exception("Cleanup failed for quote id=%s", qid)
+
+    # 2. Удаляем цитаты по тексту (актуально для тестов на дубликаты)
+    for text in reversed(tracker.quote_texts):
+        try:
+            db_repository.delete_quotes_by_text(text)
+        except Exception:
+            logger.exception("Cleanup failed for quote text=%r", text)
+
+    # 3. В конце удаляем авторов и их оставшиеся цитаты
+    for author in reversed(tracker.authors):
+        try:
+            db_repository.delete_quotes_and_author_by_name(author)
+        except Exception:
+            logger.exception("Cleanup failed for author=%r", author)

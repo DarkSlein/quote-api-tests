@@ -3,10 +3,9 @@ import uuid
 from datetime import datetime
 
 from utils.helpers import expect, get_json, assert_status
-from domains.api.endpoints.base import APIError
 
 @pytest.mark.smoke
-class TestSmokeAPI:
+class TestSmoke:
     """Smoke-тесты"""
 
     def test_health_returns_correct_info(self, api_client):
