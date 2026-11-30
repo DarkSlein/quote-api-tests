@@ -474,3 +474,163 @@ class TestQuoteCreate:
             assert count == 0, (
                 f"В БД найдено {count} записей при отправке неверного Content-Type={content_type!r}"
             )
+
+    @pytest.mark.parametrize(
+        "first_author_suffix, second_author_suffix",
+        [
+            pytest.param("Автор 1", "Автор 2", id="two-different-authors"),
+            pytest.param("Автор 1", None, id="with-author-and-without-author"),
+        ],
+    )
+    def test_create_quote_same_text_different_authors_cr_15(
+        self,
+        api_client,
+        db_repository,
+        db_cleanup,
+        first_author_suffix,
+        second_author_suffix,
+    ):
+        """CR-15: Успешное создание (201) двух цитат с одинаковым text, но разными авторами."""
+        # Arrange
+        suffix = uuid.uuid4().hex[:8]
+        shared_text = f"Общая известная цитата для CR-15 {suffix}"
+
+        author_1 = f"{first_author_suffix} {suffix}" if first_author_suffix else None
+        author_2 = f"{second_author_suffix} {suffix}" if second_author_suffix else None
+
+        db_cleanup.quote_by_text(shared_text)
+        if author_1:
+            db_cleanup.author(author_1)
+        if author_2:
+            db_cleanup.author(author_2)
+
+        payload_1 = {"text": shared_text, **({"author": author_1} if author_1 else {})}
+        payload_2 = {"text": shared_text, **({"author": author_2} if author_2 else {})}
+
+        # Act
+        resp_1 = api_client.quotes.create(payload_1)
+        resp_2 = api_client.quotes.create(payload_2)
+
+        # Assert
+        assert_status(resp_1, 201)
+        assert_status(resp_2, 201)
+
+        data_1 = get_json(resp_1)
+        data_2 = get_json(resp_2)
+
+        id_1, id_2 = data_1.get("id"), data_2.get("id")
+        assert_uuid(id_1, "id (первый POST)")
+        assert_uuid(id_2, "id (второй POST)")
+        assert id_1 != id_2, f"id цитат совпадают ({id_1!r}) — вторая цитата не создалась"
+
+        expect(data_1, text=shared_text, author=author_1)
+        expect(data_2, text=shared_text, author=author_2)
+
+        count = db_repository.count_quotes_by_text(shared_text)
+        assert count == 2, f"В БД найдено {count} цитат с text={shared_text!r} вместо 2"
+
+    @pytest.mark.parametrize(
+        "empty_author",
+        [
+            pytest.param("", id="empty-string"),
+            pytest.param("   ", id="whitespace-only"),
+        ],
+    )
+    def test_create_quote_empty_author_normalized_cr_16(
+        self, api_client, db_repository, db_cleanup, empty_author
+    ):
+        """CR-16: Пустой или пробельный author нормализуется в None и не создаёт автора в БД."""
+        # Arrange
+        text = f"Цитата с нормализацией автора CR-16 {uuid.uuid4().hex[:8]}"
+        db_cleanup.quote_by_text(text)
+        db_cleanup.author(empty_author)
+
+        # Act
+        response = api_client.quotes.create({"text": text, "author": empty_author})
+
+        # Assert
+        assert_status(response, 201)
+        data = get_json(response)
+
+        assert_uuid(data.get("id"), "id")
+        expect(data, text=text, author=None)
+
+        authors_count = db_repository.count_authors_by_name(empty_author)
+        assert authors_count == 0, (
+            f"В таблице authors создалась запись с пустым именем {empty_author!r}"
+        )
+
+    @pytest.mark.parametrize(
+        "field, max_len",
+        [
+            pytest.param("author", 255, id="author-exceeded"),
+            pytest.param("category", 100, id="category-exceeded"),
+            pytest.param("era", 100, id="era-exceeded"),
+            pytest.param("source", 255, id="source-exceeded"),
+        ],
+    )
+    def test_create_quote_optional_fields_max_length_exceeded_cr_17(
+        self, api_client, db_repository, db_cleanup, field, max_len
+    ):
+        """CR-17: Ошибка валидации (422) при превышении max_length у опциональных полей."""
+        # Arrange
+        text = f"Цитата для проверки max_length ({field}) {uuid.uuid4().hex[:8]}"
+        too_long_value = "х" * (max_len + 1)
+
+        db_cleanup.quote_by_text(text)
+        if field == "author":
+            db_cleanup.author(too_long_value)
+
+        # Act
+        response = api_client.quotes.create({"text": text, field: too_long_value})
+
+        # Assert
+        assert_validation_error(response, field=field)
+
+        count = db_repository.count_quotes_by_text(text)
+        assert count == 0, (
+            f"В БД найдено {count} записей при превышении длины поля {field!r}"
+        )
+
+    def test_create_quote_after_deletion_cr_18(
+        self, api_client, sample_quote_data, db_repository, db_cleanup
+    ):
+        """CR-18: Успешное повторное создание (201) цитаты с теми же (text, author) после её удаления."""
+        # Arrange
+        payload = sample_quote_data
+        db_cleanup.quote_by_text(payload["text"])
+        db_cleanup.author(payload["author"])
+
+        # 1. Создаём первую цитату
+        resp_create_1 = api_client.quotes.create(payload)
+        assert_status(resp_create_1, 201)
+        first_id = get_json(resp_create_1).get("id")
+        assert_uuid(first_id, "first_id")
+
+        # 2. Удаляем её через штатный API
+        resp_delete = api_client.quotes.delete(first_id)
+        assert_status(resp_delete, 204)
+
+        # Act: повторно отправляем тот же payload
+        resp_create_2 = api_client.quotes.create(payload)
+
+        # Assert
+        assert_status(resp_create_2, 201)
+        data_2 = get_json(resp_create_2)
+
+        second_id = data_2.get("id")
+        assert_uuid(second_id, "second_id")
+        assert second_id != first_id, (
+            f"Повторно созданная цитата получила старый id={first_id!r}"
+        )
+
+        expect(
+            data_2,
+            text=payload["text"],
+            author=payload["author"],
+            language=payload["language"],
+            rating=0,
+        )
+
+        count = db_repository.count_quotes_by_text(payload["text"])
+        assert count == 1, f"В БД найдено {count} записей с text={payload['text']!r} после 201 (должно быть 1)"
