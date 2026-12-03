@@ -27,9 +27,12 @@ class API:
     smoke: SmokeEndpoint
 
 class DbCleanupTracker:
-    def __init__(self):
+    def __init__(self, db_repository):
+        self.db_repository = db_repository
         self.quote_ids = []
         self.authors = []
+        self.categories = []
+        self.eras = []
         self.quote_texts = []
 
     def quote_id(self, qid: str):
@@ -38,11 +41,67 @@ class DbCleanupTracker:
 
     def author(self, name: str):
         if name:
+            self._delete_author(name)
             self.authors.append(name)
+
+    def category(self, name: str):
+        if name:
+            self._delete_category(name)
+            self.categories.append(name)
+
+    def era(self, name: str):
+        if name:
+            self._delete_era(name)
+            self.eras.append(name)
 
     def quote_by_text(self, text: str):
         if text:
+            self._delete_quote_by_text(text)
             self.quote_texts.append(text)
+
+    def cleanup_all(self):
+        """Полная очистка всех зарегистрированных данных (вызывается в конце теста)."""
+        # 1. Сначала удаляем конкретные цитаты по ID
+        for qid in reversed(self.quote_ids):
+            self._delete_quote_by_id(qid)
+
+        # 2. Удаляем цитаты по тексту
+        for text in reversed(self.quote_texts):
+            self._delete_quote_by_text(text)
+
+        # 3. В конце удаляем авторов и их оставшиеся цитаты
+        for author in reversed(self.authors):
+            self._delete_author(author)
+
+    def _delete_quote_by_id(self, qid: str):
+        try:
+            self.db_repository.delete_quote_by_id(qid)
+        except Exception:
+            logger.exception("Cleanup failed for quote id=%s", qid)
+
+    def _delete_quote_by_text(self, text: str):
+        try:
+            self.db_repository.delete_quotes_by_text(text)
+        except Exception:
+            logger.exception("Cleanup failed for quote text=%r", text)
+
+    def _delete_author(self, name: str):
+        try:
+            self.db_repository.delete_author_by_name(name)
+        except Exception:
+            logger.exception("Cleanup failed for author=%r", name)
+
+    def _delete_category(self, name: str):
+        try:
+            self.db_repository.delete_category_by_name(name)
+        except Exception:
+            logger.exception("Cleanup failed for category=%r", name)
+
+    def _delete_era(self, name: str):
+        try:
+            self.db_repository.delete_era_by_name(name)
+        except Exception:
+            logger.exception("Cleanup failed for era=%r", name)
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_logging():
@@ -88,26 +147,6 @@ def sample_quote_data(db_repository) -> Generator[Dict[str, Any], None, None]:
 @pytest.fixture
 def db_cleanup(db_repository):
     """Единый трекер для очистки тестовых данных напрямую через БД."""
-    tracker = DbCleanupTracker()
+    tracker = DbCleanupTracker(db_repository)
     yield tracker
-
-    # 1. Сначала удаляем конкретные цитаты по ID
-    for qid in reversed(tracker.quote_ids):
-        try:
-            db_repository.delete_quote_by_id(qid)
-        except Exception:
-            logger.exception("Cleanup failed for quote id=%s", qid)
-
-    # 2. Удаляем цитаты по тексту (актуально для тестов на дубликаты)
-    for text in reversed(tracker.quote_texts):
-        try:
-            db_repository.delete_quotes_by_text(text)
-        except Exception:
-            logger.exception("Cleanup failed for quote text=%r", text)
-
-    # 3. В конце удаляем авторов и их оставшиеся цитаты
-    for author in reversed(tracker.authors):
-        try:
-            db_repository.delete_quotes_and_author_by_name(author)
-        except Exception:
-            logger.exception("Cleanup failed for author=%r", author)
+    tracker.cleanup_all()

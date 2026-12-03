@@ -29,6 +29,24 @@ class QuoteRepository(BaseRepository[Quote]):
                 (author_name,),
             )
 
+    def delete_category_by_name(self, category_name: str) -> None:
+        """Удаляет категорию."""
+        with self._connection() as conn:
+            self._execute_query(
+                conn,
+                "DELETE FROM categories WHERE name = %s;",
+                (category_name,),
+            )
+
+    def delete_era_by_name(self, era_name: str) -> None:
+        """Удаляет эру."""
+        with self._connection() as conn:
+            self._execute_query(
+                conn,
+                "DELETE FROM eras WHERE name = %s;",
+                (era_name,),
+            )
+
     def delete_quotes_and_author_by_name(self, author_name: str) -> None:
         """Удаляет тестовые цитаты автора и самого автора."""
         with self._connection() as conn:

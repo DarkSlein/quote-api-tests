@@ -12,9 +12,3 @@ class BaseEndpoint:
     def __init__(self, client: APIClient, endpoint_prefix: str = ""):
         self.client = client
         self.endpoint_prefix = endpoint_prefix
-    
-    def _handle_response(self, response, expected_status: int = 200):
-        """Обработка ответа API"""
-        if response.status_code != expected_status:
-            raise APIError(response.status_code, response.text)
-        return response

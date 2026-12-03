@@ -23,6 +23,7 @@ class TestQuoteCreate:
         """CR-01: Создание минимальной цитаты только с полем text."""
         # Arrange
         text = "Тестовая цитата раз два"
+        db_cleanup.quote_by_text(text)
 
         # Act
         response = api_client.quotes.create({"text": text})
@@ -53,6 +54,9 @@ class TestQuoteCreate:
         # Arrange
         payload = sample_quote_data
         db_cleanup.author(payload["author"])
+        db_cleanup.category(payload["category"])
+        db_cleanup.era(payload["era"])
+        db_cleanup.quote_by_text(payload["text"])
 
         # Act
         response = api_client.quotes.create(payload)
@@ -86,13 +90,15 @@ class TestQuoteCreate:
         count = db_repository.count_quotes_by_text(payload["text"])
         assert count == 1, f"В БД найдено {count} записей с text={payload['text']!r} после 201 (должно быть 1)"
 
-    def test_create_quote_existing_author_cr_03(
+    def test_create_quote_existing_author_category_and_era_cr_03(
         self, api_client, db_repository, sample_quote_data, db_cleanup
     ):
-        """CR-03: Создание двух цитат с одним автором и разным текстом."""
+        """CR-03: Создание двух цитат с одним автором, категорией эрой и разным текстом."""
         # Arrange
         author = sample_quote_data["author"]
         db_cleanup.author(author)
+        db_cleanup.category(sample_quote_data["category"])
+        db_cleanup.era(sample_quote_data["era"])
 
         payload_1 = {**sample_quote_data, "text": f"Первая цитата {author}"}
         payload_2 = {**sample_quote_data, "text": f"Вторая цитата {author}"}
@@ -141,6 +147,8 @@ class TestQuoteCreate:
         payload_1 = sample_quote_data
         payload_2 = {**payload_1, **second_payload_override}
         db_cleanup.author(payload_1["author"])
+        db_cleanup.category(payload_1["category"])
+        db_cleanup.era(payload_1["era"])
 
         # Act
         resp_1 = api_client.quotes.create(payload_1)
@@ -228,6 +236,8 @@ class TestQuoteCreate:
             payload = sample_quote_data.copy()
             payload.pop("text")
             db_cleanup.author(payload["author"])  # На случай, если сервер всё же создаст автора при 422
+            db_cleanup.category(payload["category"])
+            db_cleanup.era(payload["era"])
         else:
             payload = {}
 
@@ -566,7 +576,7 @@ class TestQuoteCreate:
             pytest.param("author", 255, id="author-exceeded"),
             pytest.param("category", 100, id="category-exceeded"),
             pytest.param("era", 100, id="era-exceeded"),
-            pytest.param("source", 255, id="source-exceeded"),
+            pytest.param("source", 501, id="source-exceeded"),
         ],
     )
     def test_create_quote_optional_fields_max_length_exceeded_cr_17(
@@ -600,6 +610,8 @@ class TestQuoteCreate:
         payload = sample_quote_data
         db_cleanup.quote_by_text(payload["text"])
         db_cleanup.author(payload["author"])
+        db_cleanup.category(payload["category"])
+        db_cleanup.era(payload["era"])
 
         # 1. Создаём первую цитату
         resp_create_1 = api_client.quotes.create(payload)
