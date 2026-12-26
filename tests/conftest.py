@@ -112,6 +112,19 @@ def setup_logging():
     yield
     # Очистка после всех тестов
 
+@pytest.fixture(scope="session", autouse=True)
+def assert_db_clean_at_start():
+    """Падаем сразу, если БД не пуста — утечка из прошлого прогона."""
+    from domains.db.repositories.quotes import QuoteRepository
+
+    repo = QuoteRepository()
+    count = repo.count_all_quotes()
+    if count > 0:
+        pytest.fail(
+            f"БД не пуста на старте сессии: {count} цитат. "
+            f"Прошлый прогон оставил мусор — сначала вычистите БД."
+        )
+
 @pytest.fixture(scope="function")
 def api_client() -> Generator:
     """Фикстура для API клиента"""
@@ -155,22 +168,43 @@ def sample_quote_data(db_repository) -> Generator[Dict[str, Any], None, None]:
     return data
 
 @pytest.fixture
-def created_quote(api_client, sample_quote_data, db_cleanup):
-    """Цитата, созданная через API; возвращает (quote_id, payload)."""
-    payload = sample_quote_data
+def create_quote(api_client, db_cleanup):
+    """Фабрика: создаёт цитату с уникальным payload и регистрирует очистку.
 
-    # регистрируем очистку до создания — на случай частичного провала
-    db_cleanup.author(payload["author"])
-    db_cleanup.category(payload["category"])
-    db_cleanup.era(payload["era"])
-    db_cleanup.quote_by_text(payload["text"])
+    Возвращает (data, payload).
+    """
+    def _create(**overrides):
+        suffix = uuid.uuid4().hex[:8]
+        payload = {
+            "text": f"Тестовая цитата {suffix}",
+            "author": f"Тест Автор {suffix}",
+            "category": "тестирование",
+            "era": "Современность",
+            "source": "Тестовый фреймворк",
+            "language": "ru",
+        }
+        payload.update(overrides)
 
-    resp = api_client.quotes.create(payload)
-    assert_status(resp, 201)
+        # cleanup до создания — на случай частичного провала POST
+        db_cleanup.author(payload.get("author"))
+        db_cleanup.category(payload.get("category"))
+        db_cleanup.era(payload.get("era"))
+        db_cleanup.quote_by_text(payload["text"])
 
-    data = get_json(resp)
-    quote_id = data.get("id")
-    assert_uuid(quote_id, "id")
-    db_cleanup.quote_id(quote_id)
+        resp = api_client.quotes.create(payload)
+        assert_status(resp, 201)
 
-    return quote_id, payload
+        data = get_json(resp)
+        qid = data.get("id")
+        assert_uuid(qid, "id")
+        db_cleanup.quote_id(qid)
+
+        return data, payload
+    return _create
+
+
+@pytest.fixture
+def created_quote(create_quote):
+    """Одна созданная цитата: (quote_id, payload)."""
+    data, payload = create_quote()
+    return data["id"], payload

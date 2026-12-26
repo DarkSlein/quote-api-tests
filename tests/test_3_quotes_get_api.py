@@ -1,4 +1,3 @@
-import json
 import logging
 import uuid
 import pytest
@@ -172,7 +171,6 @@ class TestQuoteGet:
         data = get_json(get_resp)
 
         # Assert
-
         assert data.get("rating") == 1, (
             f"Ожидался rating=1 после increment, получено {data.get('rating')!r}. "
             f"Ответ: {data}"

@@ -164,6 +164,16 @@ class QuoteRepository(BaseRepository[Quote]):
                 (count,) = cur.fetchone()
         return count
 
+    def count_all_quotes(self) -> int:
+        """Сколько всего цитат."""
+        with self._connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM quotes "
+                )
+                (count,) = cur.fetchone()
+        return count
+
     def delete_quote_by_id(self, id: str) -> None:
         """Удаляет цитату по id.
         """

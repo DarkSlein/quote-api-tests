@@ -102,6 +102,8 @@ class TestQuoteCreate:
 
         payload_1 = {**sample_quote_data, "text": f"Первая цитата {author}"}
         payload_2 = {**sample_quote_data, "text": f"Вторая цитата {author}"}
+        db_cleanup.quote_by_text(payload_1["text"])
+        db_cleanup.quote_by_text(payload_2["text"])
 
         # Act
         resp_1 = api_client.quotes.create(payload_1)
@@ -149,6 +151,7 @@ class TestQuoteCreate:
         db_cleanup.author(payload_1["author"])
         db_cleanup.category(payload_1["category"])
         db_cleanup.era(payload_1["era"])
+        db_cleanup.quote_by_text(payload_1["text"])
 
         # Act
         resp_1 = api_client.quotes.create(payload_1)
@@ -612,6 +615,7 @@ class TestQuoteCreate:
         db_cleanup.author(payload["author"])
         db_cleanup.category(payload["category"])
         db_cleanup.era(payload["era"])
+        db_cleanup.quote_by_text(payload["text"])
 
         # 1. Создаём первую цитату
         resp_create_1 = api_client.quotes.create(payload)
