@@ -11,7 +11,7 @@ class QuotesEndpoint(BaseEndpoint):
         """Получение всех цитат"""
         return self.client.request("GET", "/api/v1/quotes/", params=params, **kwargs)
     
-    def get_by_id(self, quote_id: int, **kwargs) -> Dict:
+    def get_by_id(self, quote_id: str, **kwargs) -> Dict:
         """Получение цитаты по ID"""
         return self.client.request("GET", f"/api/v1/quotes/{quote_id}", **kwargs)
     
@@ -23,14 +23,14 @@ class QuotesEndpoint(BaseEndpoint):
         """Создание цитаты"""
         return self.client.request("POST", "/api/v1/quotes/", json=quote_data, **kwargs)
     
-    def delete(self, quote_id: int, **kwargs) -> Dict:
+    def delete(self, quote_id: str, **kwargs) -> Dict:
         """Удаление цитаты"""
         return self.client.request("DELETE", f"/api/v1/quotes/{quote_id}", **kwargs)
     
-    def rate(self, quote_id: int, action: str = "increment", **kwargs) -> Dict:
+    def rate(self, quote_id: str, action: str = "increment", **kwargs) -> Dict:
         """Оценка цитаты"""
         return self.client.request(
-            "PATCH", 
+            "POST", 
             f"/api/v1/quotes/{quote_id}/rate", 
             json={"action": action},
             **kwargs

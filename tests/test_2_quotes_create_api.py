@@ -93,7 +93,7 @@ class TestQuoteCreate:
     def test_create_quote_existing_author_category_and_era_cr_03(
         self, api_client, db_repository, sample_quote_data, db_cleanup
     ):
-        """CR-03: Создание двух цитат с одним автором, категорией эрой и разным текстом."""
+        """CR-03: Создание двух цитат с одним автором, категорией, эрой и разным текстом."""
         # Arrange
         author = sample_quote_data["author"]
         db_cleanup.author(author)

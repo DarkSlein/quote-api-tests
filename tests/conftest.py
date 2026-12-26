@@ -12,6 +12,9 @@ import logging
 from typing import Generator, Dict, Any
 from config.settings import settings
 
+from utils.assertions import assert_uuid
+from utils.helpers import assert_status, get_json
+
 from domains.api.client import APIClient
 from domains.api.endpoints.quotes import QuotesEndpoint
 from domains.api.endpoints.smoke import SmokeEndpoint
@@ -130,6 +133,13 @@ def db_repository() -> Generator:
 
     yield QuoteRepository()
 
+@pytest.fixture
+def db_cleanup(db_repository):
+    """Единый трекер для очистки тестовых данных напрямую через БД."""
+    tracker = DbCleanupTracker(db_repository)
+    yield tracker
+    tracker.cleanup_all()
+
 @pytest.fixture(scope="function")
 def sample_quote_data(db_repository) -> Generator[Dict[str, Any], None, None]:
     """Уникальные тестовые данные; автор создаётся API при POST цитаты."""
@@ -145,8 +155,22 @@ def sample_quote_data(db_repository) -> Generator[Dict[str, Any], None, None]:
     return data
 
 @pytest.fixture
-def db_cleanup(db_repository):
-    """Единый трекер для очистки тестовых данных напрямую через БД."""
-    tracker = DbCleanupTracker(db_repository)
-    yield tracker
-    tracker.cleanup_all()
+def created_quote(api_client, sample_quote_data, db_cleanup):
+    """Цитата, созданная через API; возвращает (quote_id, payload)."""
+    payload = sample_quote_data
+
+    # регистрируем очистку до создания — на случай частичного провала
+    db_cleanup.author(payload["author"])
+    db_cleanup.category(payload["category"])
+    db_cleanup.era(payload["era"])
+    db_cleanup.quote_by_text(payload["text"])
+
+    resp = api_client.quotes.create(payload)
+    assert_status(resp, 201)
+
+    data = get_json(resp)
+    quote_id = data.get("id")
+    assert_uuid(quote_id, "id")
+    db_cleanup.quote_id(quote_id)
+
+    return quote_id, payload
